@@ -3,6 +3,9 @@
 //! Akış: çalışma -> kısa mola -> çalışma -> ... her `uzun_mola_araligi` çalışmada bir uzun mola.
 //! Süre gerçek saatten (Instant) hesaplanır; kare hızına bağlı değildir.
 
+// Windows'ta sürüm derlemesinde arkada boş komut penceresi açılmasın.
+#![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
+
 use eframe::egui;
 use std::time::{Duration, Instant};
 
