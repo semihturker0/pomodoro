@@ -1,0 +1,11 @@
+[package]
+name = "pomodoro"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+eframe = "0.38.0"
+
+[profile.release]
+strip = true   # hata ayıklama sembolleri çıkarılır: çok daha küçük dosya
+lto = "thin"
