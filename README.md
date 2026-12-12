@@ -16,7 +16,7 @@ Rust ve [egui](https://github.com/emilk/egui) (eframe) ile yazılmış basit, ha
 
 ## İndirme
 
-[Releases](https://github.com/semihturker0/pomodoro/releases/latest) sayfasından:
+[Releases](https://github.com/semihturker0/pomodorust/releases/latest) sayfasından:
 
 | Sistem | Dosya |
 |---|---|
