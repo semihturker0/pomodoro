@@ -1,11 +1,20 @@
 [package]
-name = "pomodoro"
-version = "0.1.0"
+name = "pomodorust"
+version = "0.2.0"
 edition = "2024"
 
 [dependencies]
-eframe = "0.38.0"
+eframe = { version = "0.38.0", features = ["persistence"] }
+rodio = { version = "0.23.0", default-features = false, features = ["playback"] }
+serde = { version = "1.0.230", features = ["derive"] }
+sys-locale = "0.3.2"
 
 [profile.release]
 strip = true   # hata ayıklama sembolleri çıkarılır: çok daha küçük dosya
 lto = "thin"
+
+[dev-dependencies]
+ron = "0.12"
+
+[build-dependencies]
+winresource = "0.1.34"

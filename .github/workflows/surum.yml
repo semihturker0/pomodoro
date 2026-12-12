@@ -1,5 +1,11 @@
-# Sürüm: "v" ile başlayan bir etiket gönderilince Windows ve Linux için derler, dosyaları GitHub Releases'a koyar.
+# Sürüm: "v" ile başlayan bir etiket gönderilince Linux, Windows ve macOS için derler,
+# dosyaları GitHub Releases'a koyar.
 # Elle denemek için: Actions sekmesi > Sürüm > Run workflow (dosyalar o zaman yalnız "Artifacts" olarak çıkar).
+#
+# Çıkan dosyalar:
+#   pomodorust-linux-x86_64.tar.gz   pomodorust-linux-aarch64.tar.gz
+#   pomodorust-windows-x86_64.exe
+#   pomodorust-macos.zip             (Intel + Apple Silicon tek uygulamada)
 name: Sürüm
 
 on:
@@ -11,37 +17,105 @@ permissions:
   contents: write
 
 jobs:
-  derle:
+  linux:
     strategy:
       fail-fast: false
       matrix:
         include:
-          - os: windows-latest
-            dosya: target/release/pomodoro.exe
-            ad: pomodoro-windows.exe
-          - os: ubuntu-latest
-            dosya: target/release/pomodoro
-            ad: pomodoro-linux
-    runs-on: ${{ matrix.os }}
+          # Bilerek eski Ubuntu: Linux'ta dosya, derlendiği sistemdeki glibc'den eski olanlarda
+          # çalışmaz. 22.04 (glibc 2.35) ile derleyince Ubuntu 22.04+, Debian 12+, Fedora 36+,
+          # Mint 21+, Arch ve türevlerinde çalışır.
+          - runner: ubuntu-22.04
+            mimari: x86_64
+          - runner: ubuntu-22.04-arm
+            mimari: aarch64
+    runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
-      - name: Linux bağımlılıkları
-        if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y libxkbcommon-dev libwayland-dev libx11-dev libgl1-mesa-dev
+      - name: Bağımlılıklar
+        run: sudo apt-get update && sudo apt-get install -y libxkbcommon-dev libwayland-dev libx11-dev libgl1-mesa-dev libasound2-dev
       - name: Test
         run: cargo test --release
       - name: Derle
         run: cargo build --release
-      - name: Dosyayı adlandır
-        shell: bash
-        run: cp "${{ matrix.dosya }}" "${{ matrix.ad }}"
+      - name: Paketle
+        run: |
+          d=pomodorust-linux-${{ matrix.mimari }}
+          mkdir "$d"
+          cp target/release/pomodorust paket/linux/pomodorust.desktop paket/linux/kur.sh "$d/"
+          cp assets/ikon.png "$d/pomodorust.png"
+          chmod +x "$d/pomodorust" "$d/kur.sh"
+          tar czf "$d.tar.gz" "$d"
       - uses: actions/upload-artifact@v4
         with:
-          name: ${{ matrix.ad }}
-          path: ${{ matrix.ad }}
-      - name: Sürüme ekle
-        if: startsWith(github.ref, 'refs/tags/')
-        uses: softprops/action-gh-release@v2
+          name: pomodorust-linux-${{ matrix.mimari }}
+          path: pomodorust-linux-${{ matrix.mimari }}.tar.gz
+
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Test
+        run: cargo test --release
+      - name: Derle
+        run: cargo build --release
+      - name: Paketle
+        shell: bash
+        run: cp target/release/pomodorust.exe pomodorust-windows-x86_64.exe
+      - uses: actions/upload-artifact@v4
         with:
-          files: ${{ matrix.ad }}
+          name: pomodorust-windows-x86_64
+          path: pomodorust-windows-x86_64.exe
+
+  macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin,x86_64-apple-darwin
+      - name: Test
+        run: cargo test --release
+      - name: Derle (Apple Silicon ve Intel)
+        run: |
+          cargo build --release --target aarch64-apple-darwin
+          cargo build --release --target x86_64-apple-darwin
+      - name: Paketle (.app)
+        run: |
+          app=Pomodorust.app
+          mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
+          # İki mimariyi tek "evrensel" dosyada birleştir.
+          lipo -create -output "$app/Contents/MacOS/pomodorust" \
+            target/aarch64-apple-darwin/release/pomodorust target/x86_64-apple-darwin/release/pomodorust
+          surum=$(grep -m1 '^version' Cargo.toml | cut -d'"' -f2)
+          sed "s/SURUM/$surum/g" paket/macos/Info.plist > "$app/Contents/Info.plist"
+          # 256 px PNG'den macOS ikon dosyası (.icns).
+          mkdir ikon.iconset
+          for b in 16 32 128 256; do
+            sips -z $b $b assets/ikon.png --out ikon.iconset/icon_${b}x${b}.png
+            sips -z $((b*2)) $((b*2)) assets/ikon.png --out ikon.iconset/icon_${b}x${b}@2x.png
+          done
+          iconutil -c icns ikon.iconset -o "$app/Contents/Resources/ikon.icns"
+          # Apple geliştirici imzası yok; yerel (ad-hoc) imza Apple Silicon'da açılabilmesi için gerekli.
+          codesign --force --deep -s - "$app"
+          ditto -c -k --keepParent "$app" pomodorust-macos.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pomodorust-macos
+          path: pomodorust-macos.zip
+
+  # Tüm derlemeler bitince dosyaları tek seferde sürüme koyar (yalnız etiketle tetiklenince).
+  yayinla:
+    if: startsWith(github.ref, 'refs/tags/')
+    needs: [linux, windows, macos]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dosyalar
+          merge-multiple: true
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: dosyalar/*

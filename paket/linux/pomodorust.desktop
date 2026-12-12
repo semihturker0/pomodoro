@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Pomodorust
+Comment=Pomodoro timer
+Comment[tr]=Pomodoro sayacı
+Exec=pomodorust
+Icon=pomodorust
+Terminal=false
+Categories=Utility;
+StartupWMClass=pomodorust
